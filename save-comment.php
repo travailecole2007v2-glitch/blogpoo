@@ -1,110 +1,23 @@
+
 <?php
 
-/**
- * CE FICHIER DOIT ENREGISTRER UN NOUVEAU COMMENTAIRE EST REDIRIGER SUR L'ARTICLE !
- * 
- * On doit d'abord vérifier que toutes les informations ont été entrées dans le formulaire
- * Si ce n'est pas le cas : un message d'erreur
- * Sinon, on va sauver les informations
- * 
- * Pour sauvegarder les informations, ce serait bien qu'on soit sur que l'article qu'on essaye de commenter existe
- * Il faudra donc faire une première requête pour s'assurer que l'article existe
- * Ensuite on pourra intégrer le commentaire
- * 
- * Et enfin on pourra rediriger l'utilisateur vers l'article en question
- */
-
-/**
- * 1. On vérifie que les données ont bien été envoyées en POST
- * D'abord, on récupère les informations à partir du POST
- * Ensuite, on vérifie qu'elles ne sont pas nulles
- */
-// On commence par l'author
-$author = null;
-if (!empty($_POST['author'])) {
-    $author = $_POST['author'];
-}
-
-// Ensuite le contenu
-$content = null;
-if (!empty($_POST['content'])) {
-    // On fait quand même attention à ce que l'utilisateur n'essaye pas des balises html dans son commentaire
-    $content = htmlspecialchars($_POST['content']);
-}
-
-// Enfin l'id de l'article
-$article_id = null;
-if (!empty($_POST['article_id']) && ctype_digit($_POST['article_id'])) {
-    $article_id = $_POST['article_id'];
-}
-
-// Vérification finale des infos envoyées dans le formulaire (donc dans le POST)
-// Si il n'y a pas d'auteur OU qu'il n'y a pas de contenu OU qu'il n'y a pas d'identifiant d'article
-if (!$author || !$article_id || !$content) {
-    die("Votre formulaire a été mal rempli !");
-}
-
-/**
- * 2. Vérification que l'id de l'article pointe bien vers un article qui existe
- * Ca nécessite une connexion à la base de données puis une requête qui va aller chercher l'article en question
- * Si rien ne revient, on affiche une erreur!
- * 
- * Attention, on précise ici deux options :
- * - Le mode d'erreur : le mode exception permet à PDO de nous prévenir violemment quand on fait une erreur ;-)
- * - Le mode d'exploitation : FETCH_ASSOC veut dire qu'on exploitera les données sous la forme de tableaux associatifs
- * 
- * PS : Ca fait plusieurs fois qu'on écrit ces lignes pour se connecter ?! 
- */
-<?php
-
-/**
- * CE FICHIER A POUR BUT D'AFFICHER LA PAGE D'ACCUEIL !
- * 
- * On va donc se connecter à la base de données, récupérer les articles du plus récent au plus ancien (SELECT * FROM articles ORDER BY created_at DESC)
- * puis on va boucler dessus pour afficher chacun d'entre eux
- */
-
-/**
- * 1. Connexion à la base de données avec PDO
- * Attention, on précise ici deux options :
- * - Le mode d'erreur : le mode exception permet à PDO de nous prévenir violament quand on fait une erreur ;-)
- * - Le mode d'exploitation : FETCH_ASSOC veut dire qu'on exploitera les données sous la forme de tableaux associatifs
- */
 require_once __DIR__ . '/libraries/database.php';
+require_once __DIR__ . '/libraries/utils.php';
 
-$pdo = getPdo();
+$article_id = (int) ($_POST['article_id'] ?? 0);
+$author = $_POST['author'] ?? '';
+$content = $_POST['content'] ?? '';
 
-/**
- * 2. Récupération des articles
- */
-// On utilisera ici la méthode query (pas besoin de préparation car aucune variable n'entre en jeu)
-$resultats = $pdo->query('SELECT * FROM articles ORDER BY created_at DESC');
-// On fouille le résultat pour en extraire les données réelles
-$articles = $resultats->fetchAll();
-
-/**
- * 3. Affichage
- */
-$pageTitle = "Accueil";
-ob_start();
-require('templates/articles/index.html.php');
-$pageContent = ob_get_clean();
-
-require('templates/layout.html.php');
-
-
-$query = $pdo->prepare('SELECT * FROM articles WHERE id = :article_id');
-$query->execute(['article_id' => $article_id]);
-
-// Si rien n'est revenu, on fait une erreur
-if ($query->rowCount() === 0) {
-    die("Attention ! L'article $article_id n'existe !");
+if (!$article_id || !$author || !$content) {
+    die("Tous les champs sont obligatoires !");
 }
 
-// 3. Insertion du commentaire
-$query = $pdo->prepare('INSERT INTO comments SET author = :author, content = :content, article_id = :article_id, created_at = NOW()');
-$query->execute(compact('author', 'content', 'article_id'));
+$article = findArticle($article_id);
 
-// 4. Redirection vers l'article en question :
-header('Location: article.php?id=' . $article_id);
-exit();
+if (!$article) {
+    die("Cet article n'existe pas !");
+}
+
+insertComment($article_id, $author, $content);
+
+redirect('article.php?id=' . $article_id);
